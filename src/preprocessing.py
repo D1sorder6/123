@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-å¾åé¢å¤çæ¨¡ååå«ç°åº¦åãæ»¤æ³¢ãå¢å¼ºãå»åªç­åè½
+图像预处理模块
+包含灰度化、滤波、增强、去噪等功能
 """
 
 import cv2
@@ -10,10 +11,10 @@ from scipy.ndimage import gaussian_filter
 
 
 class ImagePreprocessor:
-    """å¾åé¢å¤çç±»"""
+    """图像预处理类"""
     
     def __init__(self):
-        """åå§åé¢å¤çå""
+        """初始化预处理器"""
         self.default_params = {
             'gaussian_kernel': (5, 5),
             'gaussian_sigma': 1.0,
@@ -28,15 +29,17 @@ class ImagePreprocessor:
     
     def preprocess(self, image, method='standard', auto_params=False, **kwargs):
         """
-        ç»¼åé¢å¤çæµç¨        
+        综合预处理流程
+        
         Args:
-            image: è¾å¥å¾å (BGRæ ¼å¼)
-            method: é¢å¤çæ¹æ³('standard', 'night', 'shadow', 'rainy')
-            auto_params: æ¯å¦èªå¨è°èåæ°
-            **kwargs: é¢å¤åæ°
+            image: 输入图像 (BGR格式)
+            method: 预处理方法 ('standard', 'night', 'shadow', 'rainy')
+            auto_params: 是否自动调节参数
+            **kwargs: 额外参数
         
         Returns:
-            preprocessed: é¢å¤çåçå¾å        """
+            preprocessed: 预处理后的图像
+        """
         if auto_params:
             params = self.auto_adjust_params(image)
         else:
@@ -45,7 +48,8 @@ class ImagePreprocessor:
         
         result = image.copy()
         
-        # æ ¹æ®ä¸ååºæ¯éæ©é¢å¤çæ¹æ³        if method == 'night':
+        # 根据不同场景选择预处理方法
+        if method == 'night':
             result = self.enhance_low_light(result)
             result = self.reduce_noise(result, method='bilateral')
         elif method == 'shadow':
@@ -61,18 +65,18 @@ class ImagePreprocessor:
         return result
     
     def grayscale(self, image):
-        """ç°åº¦å""
+        """灰度化"""
         if len(image.shape) == 3:
             return cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
         return image
     
     def reduce_noise(self, image, method='gaussian', **kwargs):
         """
-        éåªå¤ç
+        降噪处理
         
         Args:
-            image: è¾å¥å¾å
-            method: éåªæ¹æ³ ('gaussian', 'median', 'bilateral', 'nlmeans')
+            image: 输入图像
+            method: 降噪方法 ('gaussian', 'median', 'bilateral', 'nlmeans')
         """
         params = self.default_params.copy()
         params.update(kwargs)
@@ -96,7 +100,7 @@ class ImagePreprocessor:
             )
         
         elif method == 'nlmeans':
-            # éå±é¨åå¼å»åªï¼æææ´å¥½ä½è¾æ¢ï¼
+            # 非局部均值去噪（效果更好但较慢）
             if len(image.shape) == 3:
                 return cv2.fastNlMeansDenoisingColored(image, None, 10, 10, 7, 21)
             else:
@@ -106,10 +110,11 @@ class ImagePreprocessor:
     
     def enhance_contrast(self, image, method='clahe', **kwargs):
         """
-        å¯¹æ¯åº¦å¢å¼        
+        对比度增强
+        
         Args:
-            image: è¾å¥å¾å
-            method: å¢å¼ºæ¹æ³ ('clahe', 'histeq', 'gamma')
+            image: 输入图像
+            method: 增强方法 ('clahe', 'histeq', 'gamma')
         """
         params = self.default_params.copy()
         params.update(kwargs)
@@ -117,7 +122,7 @@ class ImagePreprocessor:
         is_color = len(image.shape) == 3
         
         if method == 'clahe':
-            # CLAHE (å¯¹æ¯åº¦åéçèªéåºç´æ¹å¾åè¡¡å)
+            # CLAHE (对比度受限的自适应直方图均衡化)
             clahe = cv2.createCLAHE(
                 clipLimit=params['clahe_clip'],
                 tileGridSize=params['clahe_grid']
@@ -131,7 +136,7 @@ class ImagePreprocessor:
                 return clahe.apply(image)
         
         elif method == 'histeq':
-            # ç´æ¹å¾åè¡¡å
+            # 直方图均衡化
             if is_color:
                 ycrcb = cv2.cvtColor(image, cv2.COLOR_BGR2YCrCb)
                 ycrcb[:, :, 0] = cv2.equalizeHist(ycrcb[:, :, 0])
@@ -140,7 +145,7 @@ class ImagePreprocessor:
                 return cv2.equalizeHist(image)
         
         elif method == 'gamma':
-            # Gammaæ ¡æ­£
+            # Gamma校正
             gamma = kwargs.get('gamma', 1.2)
             inv_gamma = 1.0 / gamma
             table = np.array([
@@ -153,28 +158,28 @@ class ImagePreprocessor:
     
     def enhance_low_light(self, image, method='msrcr', **kwargs):
         """
-        ä½åç§å¢å¼ºï¼éç¨äºå¤é´å¾åï¼
+        低光照增强（适用于夜间图像）
         
         Args:
-            image: è¾å¥å¾å
-            method: å¢å¼ºæ¹æ³ ('msrcr', 'gamma', 'retinex')
+            image: 输入图像
+            method: 增强方法 ('msrcr', 'gamma', 'retinex')
         """
         if method == 'gamma':
-            # Gammaæ ¡æ­£å¢å¼ºæé¨
+            # Gamma校正增强暗部
             return self.enhance_contrast(image, method='gamma', gamma=0.6)
         
         elif method == 'msrcr':
-            # å¤å°ºåº¦Retinex with Color Restoration (MSRCR)
+            # 多尺度Retinex with Color Restoration (MSRCR)
             return self._msrcr(image, **kwargs)
         
         elif method == 'retinex':
-            # ç®åRetinex
+            # 简单Retinex
             return self._retinex(image)
         
         return image
     
     def _retinex(self, image, sigma=30):
-        """Retinexç®æ³"""
+        """Retinex算法"""
         result = np.float32(image)
         
         for i in range(3):
@@ -187,7 +192,7 @@ class ImagePreprocessor:
         return result
     
     def _msrcr(self, image, sigma_list=[15, 80, 250], alpha=125, beta=46):
-        """MSRCRç®æ³"""
+        """MSRCR算法"""
         image = np.float32(image) + 1.0
         retinex = np.zeros_like(image)
         
@@ -207,21 +212,23 @@ class ImagePreprocessor:
     
     def shadow_removal(self, image, **kwargs):
         """
-        é´å½±å»é¤
+        阴影去除
         
         Args:
-            image: è¾å¥å¾å
+            image: 输入图像
         """
-        # ä½¿ç¨å½¢æå­¦é­è¿ç®ä¼°è®¡èæ        gray = self.grayscale(image)
+        # 使用形态学闭运算估计背景
+        gray = self.grayscale(image)
         
-        # å¤§æ ¸é­è¿ç®è·åèæ        kernel_size = kwargs.get('shadow_kernel', 25)
+        # 大核闭运算获取背景
+        kernel_size = kwargs.get('shadow_kernel', 25)
         kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kernel_size, kernel_size))
         background = cv2.morphologyEx(gray, cv2.MORPH_CLOSE, kernel)
         
-        # èæ¯åé¤
+        # 背景减除
         diff = 255 - cv2.subtract(background, gray)
         
-        # æ¢å¤åå¾è²å½©
+        # 恢复原图色彩
         if len(image.shape) == 3:
             result = image.copy()
             for i in range(3):
@@ -235,24 +242,26 @@ class ImagePreprocessor:
     
     def rain_removal(self, image, **kwargs):
         """
-        é¨æ»´å»é¤
+        雨滴去除
         
         Args:
-            image: è¾å¥å¾å
+            image: 输入图像
         """
-        # ä½¿ç¨å¼å¯¼æ»¤æ³¢å»é¤é¨æ»´
+        # 使用引导滤波去除雨滴
         gray = self.grayscale(image)
         
-        # æ£æµé«é¢åªå£°ï¼é¨æ»´ï¼        kernel = np.ones((3, 3), np.float32) / 9
+        # 检测高频噪声（雨滴）
+        kernel = np.ones((3, 3), np.float32) / 9
         smoothed = cv2.filter2D(gray, -1, kernel)
         
-        # é«é¢æå
+        # 高频成分
         high_freq = cv2.subtract(gray, smoothed)
         
-        # éå¼å¤çå»é¤é¨æ»        _, mask = cv2.threshold(high_freq, 30, 255, cv2.THRESH_BINARY)
+        # 阈值处理去除雨滴
+        _, mask = cv2.threshold(high_freq, 30, 255, cv2.THRESH_BINARY)
         mask = cv2.dilate(mask, np.ones((3, 3), np.uint8), iterations=1)
         
-        # ä¿®å¤
+        # 修复
         if len(image.shape) == 3:
             result = cv2.inpaint(image, mask, 3, cv2.INPAINT_TELEA)
         else:
@@ -266,11 +275,11 @@ class ImagePreprocessor:
     
     def morphological_operation(self, image, operation='close', **kwargs):
         """
-        å½¢æå­¦æä½
+        形态学操作
         
         Args:
-            image: è¾å¥å¾å
-            operation: æä½ç±»å ('erode', 'dilate', 'open', 'close', 'gradient')
+            image: 输入图像
+            operation: 操作类型 ('erode', 'dilate', 'open', 'close', 'gradient')
         """
         params = self.default_params.copy()
         params.update(kwargs)
@@ -295,49 +304,54 @@ class ImagePreprocessor:
     
     def auto_adjust_params(self, image):
         """
-        èªå¨è°èé¢å¤çåæ        
+        自动调节预处理参数
+        
         Args:
-            image: è¾å¥å¾å
+            image: 输入图像
         
         Returns:
-            params: èªå¨è°èåçåæ°
+            params: 自动调节后的参数
         """
         params = self.default_params.copy()
         gray = self.grayscale(image)
         
-        # åæå¾åç»è®¡ç¹å¾
+        # 分析图像统计特征
         mean_brightness = np.mean(gray)
         std_brightness = np.std(gray)
         noise_level = self._estimate_noise(gray)
         
-        print(f"  å¾ååæ - å¹³åäº®åº¦: {mean_brightness:.1f}, æ åå· {std_brightness:.1f}, åªå£°æ°´å¹³: {noise_level:.2f}")
+        print(f"  图像分析 - 平均亮度: {mean_brightness:.1f}, 标准差: {std_brightness:.1f}, 噪声水平: {noise_level:.2f}")
         
-        # æ ¹æ®å¾åç¹å¾è°æ´åæ°
-        # äº®åº¦è°è
-        if mean_brightness < 80:  # æå¾å            params['clahe_clip'] = 3.0
+        # 根据图像特征调整参数
+        # 亮度调节
+        if mean_brightness < 80:  # 暗图像
+            params['clahe_clip'] = 3.0
             params['gamma'] = 0.7
-        elif mean_brightness > 200:  # äº®å¾å            params['clahe_clip'] = 1.5
+        elif mean_brightness > 200:  # 亮图像
+            params['clahe_clip'] = 1.5
             params['gamma'] = 1.3
         
-        # å¯¹æ¯åº¦è°è        if std_brightness < 40:  # ä½å¯¹æ¯åº¦
+        # 对比度调节
+        if std_brightness < 40:  # 低对比度
             params['clahe_grid'] = (4, 4)
         
-        # åªå£°è°è
-        if noise_level > 10:  # é«åªå£            params['gaussian_sigma'] = 1.5
+        # 噪声调节
+        if noise_level > 10:  # 高噪声
+            params['gaussian_sigma'] = 1.5
             params['median_kernel'] = 7
         
-        print(f"  èªå¨è°èåæ°å®æ")
+        print(f"  自动调节参数完成")
         return params
     
     def _estimate_noise(self, gray_image):
-        """ä¼°è®¡å¾ååªå£°æ°´å¹³"""
-        # ä½¿ç¨Laplacianç®å­ä¼°è®¡åªå£°
+        """估计图像噪声水平"""
+        # 使用Laplacian算子估计噪声
         laplacian = cv2.Laplacian(gray_image, cv2.CV_64F)
         return np.std(laplacian)
 
 
 class EdgeDetector:
-    """è¾¹ç¼æ£æµç±»"""
+    """边缘检测类"""
     
     def __init__(self):
         self.methods = {
@@ -351,20 +365,22 @@ class EdgeDetector:
     
     def detect(self, image, method='canny', **kwargs):
         """
-        è¾¹ç¼æ£æµ        
+        边缘检测
+        
         Args:
-            image: è¾å¥å¾å
-            method: æ£æµæ¹æ³        """
+            image: 输入图像
+            method: 检测方法
+        """
         if method in self.methods:
             return self.methods[method](image, **kwargs)
         return self.canny(image, **kwargs)
     
     def canny(self, image, low_threshold=50, high_threshold=150, auto_threshold=False):
-        """Cannyè¾¹ç¼æ£æµ""
+        """Canny边缘检测"""
         gray = image if len(image.shape) == 2 else cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
         
         if auto_threshold:
-            # èªå¨éå¼è®¡ç®ï¼åºäºå¾åä¸­å¼ï¼
+            # 自动阈值计算（基于图像中值）
             median = np.median(gray)
             low_threshold = max(0, 0.33 * median)
             high_threshold = min(255, 1.33 * median)
@@ -372,7 +388,7 @@ class EdgeDetector:
         return cv2.Canny(gray, low_threshold, high_threshold)
     
     def sobel(self, image, ksize=3):
-        """Sobelè¾¹ç¼æ£æµ""
+        """Sobel边缘检测"""
         gray = image if len(image.shape) == 2 else cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
         
         sobelx = cv2.Sobel(gray, cv2.CV_64F, 1, 0, ksize=ksize)
@@ -382,13 +398,13 @@ class EdgeDetector:
         return np.uint8(np.clip(magnitude, 0, 255))
     
     def laplacian(self, image):
-        """Laplacianè¾¹ç¼æ£æµ""
+        """Laplacian边缘检测"""
         gray = image if len(image.shape) == 2 else cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
         laplacian = cv2.Laplacian(gray, cv2.CV_64F)
         return np.uint8(np.absolute(laplacian))
     
     def prewitt(self, image):
-        """Prewittè¾¹ç¼æ£æµ""
+        """Prewitt边缘检测"""
         gray = image if len(image.shape) == 2 else cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
         
         kernelx = np.array([[1, 0, -1], [1, 0, -1], [1, 0, -1]])
@@ -400,7 +416,7 @@ class EdgeDetector:
         return cv2.addWeighted(prewittx, 0.5, prewitty, 0.5, 0)
     
     def roberts(self, image):
-        """Robertsè¾¹ç¼æ£æµ""
+        """Roberts边缘检测"""
         gray = image if len(image.shape) == 2 else cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
         
         kernelx = np.array([[1, 0], [0, -1]])
@@ -412,7 +428,7 @@ class EdgeDetector:
         return cv2.addWeighted(robertsx, 0.5, robertsy, 0.5, 0)
     
     def scharr(self, image):
-        """Scharrè¾¹ç¼æ£æµ""
+        """Scharr边缘检测"""
         gray = image if len(image.shape) == 2 else cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
         
         scharrx = cv2.Scharr(gray, cv2.CV_64F, 1, 0)
@@ -423,13 +439,13 @@ class EdgeDetector:
     
     def compare_methods(self, image):
         """
-        æ¯è¾ä¸åè¾¹ç¼æ£æµæ¹æ³çææ
+        比较不同边缘检测方法的效果
         
         Args:
-            image: è¾å¥å¾å
+            image: 输入图像
         
         Returns:
-            comparison: å¯¹æ¯ç»æå­å¸
+            comparison: 对比结果字典
         """
         results = {}
         for name, func in self.methods.items():

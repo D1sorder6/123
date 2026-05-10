@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-åè½¦ä½æ£æµæ¨¡åå®ç°åè½¦ä½åºååæãå ç¨å¤æ­ãå¤å¸§èåç­åè½
+停车位检测模块
+实现停车位区域分析、占用判断、多帧融合等功能
 """
 
 import cv2
@@ -10,11 +11,12 @@ from collections import deque
 
 
 class ParkingSpaceDetector:
-    """åè½¦ä½æ£æµç±»"""
+    """停车位检测类"""
     
     def __init__(self):
-        """åå§åæ£æµå¨"""
-        self.parking_spaces = []  # åè½¦ä½åè¡        self.history = deque(maxlen=10)  # åå²è®°å½ç¨äºå¤å¸§èå
+        """初始化检测器"""
+        self.parking_spaces = []  # 停车位列表
+        self.history = deque(maxlen=10)  # 历史记录用于多帧融合
         self.detection_params = {
             'min_area': 5000,
             'max_area': 50000,
@@ -25,15 +27,17 @@ class ParkingSpaceDetector:
     def detect(self, original_image, preprocessed_image, 
                auto_detect_spaces=True, **kwargs):
         """
-        æ£æµåè½¦ä½
+        检测停车位
         
         Args:
-            original_image: åå§å¾å
-            preprocessed_image: é¢å¤çåçå¾å            auto_detect_spaces: æ¯å¦èªå¨æ£æµåè½¦ä½åºå
-            **kwargs: é¢å¤åæ°
+            original_image: 原始图像
+            preprocessed_image: 预处理后的图像
+            auto_detect_spaces: 是否自动检测停车位区域
+            **kwargs: 额外参数
         
         Returns:
-            result: æ£æµç»æå­å        """
+            result: 检测结果字典
+        """
         result = {
             'spaces': [],
             'occupied_count': 0,
@@ -42,16 +46,18 @@ class ParkingSpaceDetector:
             'visualization': original_image.copy()
         }
         
-        # èªå¨æ£æµææå¨æ æ³¨åè½¦ä½        if auto_detect_spaces or not self.parking_spaces:
+        # 自动检测或手动标注停车位
+        if auto_detect_spaces or not self.parking_spaces:
             self.parking_spaces = self._detect_parking_spaces(
                 preprocessed_image, **kwargs
             )
         
-        # å¦ææ²¡ææ£æµå°åè½¦ä½ï¼ä½¿ç¨é»è®¤åºå
+        # 如果没有检测到停车位，使用默认区域
         if not self.parking_spaces:
             self.parking_spaces = self._get_default_spaces(original_image.shape)
         
-        # åææ¯ä¸ªåè½¦ä½        for space_id, space in enumerate(self.parking_spaces):
+        # 分析每个停车位
+        for space_id, space in enumerate(self.parking_spaces):
             space_info = self._analyze_space(
                 original_image, preprocessed_image, space, space_id
             )
@@ -64,28 +70,34 @@ class ParkingSpaceDetector:
             
             result['confidence_scores'].append(space_info['confidence'])
         
-        # çæå¯è§åç»æ        result['visualization'] = self._visualize_spaces(
+        # 生成可视化结果
+        result['visualization'] = self._visualize_spaces(
             original_image, result['spaces']
         )
         
-        # æ·»å å°åå²è®°å½        self.history.append(result['spaces'])
+        # 添加到历史记录
+        self.history.append(result['spaces'])
         
         return result
     
     def _detect_parking_spaces(self, image, **kwargs):
         """
-        èªå¨æ£æµåè½¦ä½åºå
+        自动检测停车位区域
         
-        ä½¿ç¨è¾¹ç¼æ£æµãéå¤«åæ¢åå½¢æå­¦æä½è¯å«åè½¦ä½çº¿æ        """
+        使用边缘检测、霍夫变换和形态学操作识别停车位线条
+        """
         spaces = []
         gray = image if len(image.shape) == 2 else cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
         
-        # è¾¹ç¼æ£æµ        edges = cv2.Canny(gray, 50, 150)
+        # 边缘检测
+        edges = cv2.Canny(gray, 50, 150)
         
-        # å½¢æå­¦é­è¿ç®è¿æ¥çº¿æ        kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
+        # 形态学闭运算连接线条
+        kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
         edges = cv2.morphologyEx(edges, cv2.MORPH_CLOSE, kernel)
         
-        # éå¤«ç´çº¿æ£æµ        lines = cv2.HoughLinesP(
+        # 霍夫直线检测
+        lines = cv2.HoughLinesP(
             edges, 1, np.pi/180, 
             threshold=50, 
             minLineLength=50, 
@@ -93,41 +105,48 @@ class ParkingSpaceDetector:
         )
         
         if lines is not None:
-            # æåæ°´å¹³çº¿ååç´çº            horizontal_lines = []
+            # 提取水平线和垂直线
+            horizontal_lines = []
             vertical_lines = []
             
             for line in lines:
                 x1, y1, x2, y2 = line[0]
                 angle = np.abs(np.arctan2(y2 - y1, x2 - x1) * 180 / np.pi)
                 
-                if angle < 20 or angle > 160:  # æ°´å¹³çº                    horizontal_lines.append(line[0])
-                elif 70 < angle < 110:  # åç´çº                    vertical_lines.append(line[0])
+                if angle < 20 or angle > 160:  # 水平线
+                    horizontal_lines.append(line[0])
+                elif 70 < angle < 110:  # 垂直线
+                    vertical_lines.append(line[0])
             
-            # åºäºçº¿æ¡äº¤ç¹æ¨æ­åè½¦ä½            spaces = self._infer_spaces_from_lines(
+            # 基于线条交点推断停车位
+            spaces = self._infer_spaces_from_lines(
                 horizontal_lines, vertical_lines, image.shape
             )
         
-        # å¦æéå¤«åæ¢æªæ£æµå°è¶³å¤çº¿æ¡ï¼ä½¿ç¨è½®å»æ£æµ        if len(spaces) < 2:
+        # 如果霍夫变换未检测到足够线条，使用轮廓检测
+        if len(spaces) < 2:
             spaces = self._detect_spaces_by_contours(image, **kwargs)
         
         return spaces
     
     def _infer_spaces_from_lines(self, h_lines, v_lines, shape):
-        """ä»çº¿æ¡æ¨æ­åè½¦ä½åºå"""
+        """从线条推断停车位区域"""
         spaces = []
         
-        # ç®åï¼æ ¹æ®åç´çº¿åååºå        if len(v_lines) >= 2:
-            # æxåæ æåº
+        # 简化：根据垂直线划分区域
+        if len(v_lines) >= 2:
+            # 按x坐标排序
             v_lines_sorted = sorted(v_lines, key=lambda l: (l[0] + l[2]) / 2)
             
-            # æåxåæ 
+            # 提取x坐标
             x_coords = []
             for line in v_lines_sorted:
                 x = int((line[0] + line[2]) / 2)
                 if not x_coords or abs(x - x_coords[-1]) > 50:
                     x_coords.append(x)
             
-            # åå»ºåè½¦ä½åºå            h, w = shape[:2]
+            # 创建停车位区域
+            h, w = shape[:2]
             y_top = int(h * 0.2)
             y_bottom = int(h * 0.8)
             
@@ -135,7 +154,8 @@ class ParkingSpaceDetector:
                 x1 = x_coords[i]
                 x2 = x_coords[i + 1]
                 
-                # æ£æ¥åºåå¤§å°æ¯å¦åç                width = x2 - x1
+                # 检查区域大小是否合理
+                width = x2 - x1
                 height = y_bottom - y_top
                 aspect_ratio = width / height if height > 0 else 0
                 
@@ -153,18 +173,18 @@ class ParkingSpaceDetector:
         return spaces
     
     def _detect_spaces_by_contours(self, image, **kwargs):
-        """éè¿è½®å»æ£æµåè½¦ä½"""
+        """通过轮廓检测停车位"""
         spaces = []
         gray = image if len(image.shape) == 2 else cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
         
-        # äºå¼å
+        # 二值化
         _, binary = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
         
-        # å½¢æå­¦æä½
+        # 形态学操作
         kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (7, 7))
         binary = cv2.morphologyEx(binary, cv2.MORPH_CLOSE, kernel)
         
-        # æ¥æ¾è½®å»
+        # 查找轮廓
         contours, _ = cv2.findContours(
             binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
         )
@@ -175,14 +195,17 @@ class ParkingSpaceDetector:
         for cnt in contours:
             area = cv2.contourArea(cnt)
             
-            # è¿æ»¤å°è½®å»åå¤§è½®å»            if not (self.detection_params['min_area'] <= area <= 
+            # 过滤小轮廓和大轮廓
+            if not (self.detection_params['min_area'] <= area <= 
                    self.detection_params['max_area']):
                 continue
             
-            # è·åè¾¹çæ¡            x, y, cw, ch = cv2.boundingRect(cnt)
+            # 获取边界框
+            x, y, cw, ch = cv2.boundingRect(cnt)
             aspect_ratio = cw / ch
             
-            # æ£æ¥é¿å®½æ¯æ¯å¦ç¬¦ååè½¦ä½ç¹å¾            if (self.detection_params['aspect_ratio_range'][0] <= aspect_ratio <= 
+            # 检查长宽比是否符合停车位特征
+            if (self.detection_params['aspect_ratio_range'][0] <= aspect_ratio <= 
                 self.detection_params['aspect_ratio_range'][1]):
                 
                 spaces.append({
@@ -196,11 +219,11 @@ class ParkingSpaceDetector:
         return spaces
     
     def _get_default_spaces(self, shape):
-        """çæé»è®¤åè½¦ä½åºåï¼å½èªå¨æ£æµå¤±è´¥æ¶ï¼""
+        """生成默认停车位区域（当自动检测失败时）"""
         spaces = []
         h, w = shape[:2]
         
-        # æ¨¡æ3ä¸ªåè½¦ä½
+        # 模拟3个停车位
         space_width = w // 4
         start_x = w // 8
         y_top = int(h * 0.25)
@@ -223,27 +246,33 @@ class ParkingSpaceDetector:
     
     def _analyze_space(self, original, preprocessed, space, space_id):
         """
-        åæåä¸ªåè½¦ä½ç¶æ        
+        分析单个停车位状态
+        
         Args:
-            original: åå§å¾å
-            preprocessed: é¢å¤çåçå¾å            space: åè½¦ä½ä¿¡æ            space_id: åè½¦ä½ID
+            original: 原始图像
+            preprocessed: 预处理后的图像
+            space: 停车位信息
+            space_id: 停车位ID
         
         Returns:
-            space_info: åè½¦ä½ç¶æä¿¡æ        """
+            space_info: 停车位状态信息
+        """
         x1, y1, x2, y2 = space['bbox']
         
-        # ç¡®ä¿åæ å¨å¾åèå´å
+        # 确保坐标在图像范围内
         x1, y1 = max(0, x1), max(0, y1)
         x2, y2 = min(original.shape[1], x2), min(original.shape[0], y2)
         
-        # æååè½¦ä½åºå        roi_orig = original[y1:y2, x1:x2]
+        # 提取停车位区域
+        roi_orig = original[y1:y2, x1:x2]
         roi_pre = preprocessed[y1:y2, x1:x2] if len(preprocessed.shape) == 2 else \
                    cv2.cvtColor(preprocessed[y1:y2, x1:x2], cv2.COLOR_BGR2GRAY)
         
-        # è®¡ç®å¤ç§ç¹å¾
+        # 计算多种特征
         features = self._extract_features(roi_orig, roi_pre)
         
-        # åºäºç¹å¾å¤æ­å ç¨ç¶æ        occupied, confidence = self._classify_space(features)
+        # 基于特征判断占用状态
+        occupied, confidence = self._classify_space(features)
         
         space_info = {
             'id': space_id,
@@ -256,32 +285,35 @@ class ParkingSpaceDetector:
         return space_info
     
     def _extract_features(self, roi_orig, roi_pre):
-        """æååè½¦ä½ç¹å¾""
+        """提取停车位特征"""
         features = {}
         
-        # 1. è¾¹ç¼å¯åº¦
+        # 1. 边缘密度
         edges = cv2.Canny(roi_pre, 50, 150)
         features['edge_density'] = np.sum(edges > 0) / (roi_pre.shape[0] * roi_pre.shape[1])
         
-        # 2. çº¹çå¤æåº¦ï¼ä½¿ç¨æ åå·®ï¼
+        # 2. 纹理复杂度（使用标准差）
         features['texture_complexity'] = np.std(roi_pre)
         
-        # 3. é¢è²åå
+        # 3. 颜色变化
         if len(roi_orig.shape) == 3:
             hsv = cv2.cvtColor(roi_orig, cv2.COLOR_BGR2HSV)
-            features['color_variance'] = np.var(hsv[:, :, 1])  # é¥±ååº¦æ¹å·        else:
+            features['color_variance'] = np.var(hsv[:, :, 1])  # 饱和度方差
+        else:
             features['color_variance'] = 0
         
-        # 4. è½¦è¾æ£æµç¹å¾ï¼å©ç¨Haarç¹å¾æç®ååç±»å¨ï¼        features['vehicle_score'] = self._compute_vehicle_score(roi_pre)
+        # 4. 车辆检测特征（利用Haar特征或简单分类器）
+        features['vehicle_score'] = self._compute_vehicle_score(roi_pre)
         
-        # 5. èæ¯å·®å¼
+        # 5. 背景差异
         features['intensity_mean'] = np.mean(roi_pre)
         
         return features
     
     def _compute_vehicle_score(self, roi):
-        """è®¡ç®è½¦è¾å­å¨çå¯è½æ§åæ""
-        # ä½¿ç¨ç®åçå¯åå¼æ¹æ³        # è½¦è¾éå¸¸å·æææ¾çæ°´å¹³ååç´è¾¹ç¼
+        """计算车辆存在的可能性分数"""
+        # 使用简单的启发式方法
+        # 车辆通常具有明显的水平和垂直边缘
         
         sobelx = cv2.Sobel(roi, cv2.CV_64F, 1, 0, ksize=3)
         sobely = cv2.Sobel(roi, cv2.CV_64F, 0, 1, ksize=3)
@@ -289,86 +321,144 @@ class ParkingSpaceDetector:
         horizontal_strength = np.mean(np.abs(sobelx))
         vertical_strength = np.mean(np.abs(sobely))
         
-        # è½¦è¾éå¸¸æå¼ºççæ°´å¹³ååç´è¾¹ç¼        score = (horizontal_strength + vertical_strength) / 255.0
-        return min(score * 2, 1.0)  # å½ä¸åå°0-1
+        # 车辆通常有强烈的水平和垂直边缘
+        score = (horizontal_strength + vertical_strength) / 255.0
+        return min(score * 2, 1.0)  # 归一化到0-1
     
     def _classify_space(self, features):
         """
-        åºäºç¹å¾åç±»åè½¦ä½ç¶æ        
+        基于特征分类停车位状态
+        
         Returns:
-            occupied: æ¯å¦è¢«å ç            confidence: ç½®ä¿¡åº        """
-        # ç®åçè§ååç±»å        score = 0
+            occupied: 是否被占用
+            confidence: 置信度
+        """
+        # 综合评分系统
+        score = 0.0
         
-        # è¾¹ç¼å¯åº¦é«éå¸¸è¡¨ç¤ºæè½¦è¾        if features['edge_density'] > 0.05:
-            score += 0.3
+        # 1. 边缘密度权重 (0-30分)
+        # 有车辆时边缘密度通常较高
+        edge_score = min(features['edge_density'] * 300, 30)
+        score += edge_score
         
-        # çº¹çå¤æåº¦é«éå¸¸è¡¨ç¤ºæè½¦è¾        if features['texture_complexity'] > 30:
-            score += 0.2
+        # 2. 纹理复杂度权重 (0-25分)
+        # 车辆表面纹理比空地面复杂
+        texture_score = min(features['texture_complexity'] / 2.5, 25)
+        score += texture_score
         
-        # è½¦è¾åæ°
-        score += features['vehicle_score'] * 0.4
+        # 3. 车辆检测分数权重 (0-30分)
+        vehicle_score = features['vehicle_score'] * 30
+        score += vehicle_score
         
-        # é¢è²åå
-        if features['color_variance'] > 500:
-            score += 0.1
+        # 4. 颜色变化权重 (0-15分)
+        color_score = min(features['color_variance'] / 100, 15)
+        score += color_score
         
-        occupied = score > self.detection_params['confidence_threshold']
-        confidence = min(score, 1.0) if occupied else min(1.0 - score, 1.0)
+        # 归一化到 0-1
+        normalized_score = score / 100.0
+        
+        # 判断是否占用
+        threshold = self.detection_params['confidence_threshold']
+        occupied = normalized_score > threshold
+        
+        if occupied:
+            confidence = min(normalized_score, 1.0)
+        else:
+            confidence = min(1.0 - normalized_score, 1.0)
         
         return occupied, confidence
     
+    def _draw_chinese_text(self, img, text, position, font_size=18, color=(255, 255, 255)):
+        """
+        在图像上绘制中文文本（使用PIL，因为OpenCV不支持中文）
+        
+        Args:
+            img: 输入图像(BGR格式)
+            text: 要绘制的文本
+            position: (x, y)位置
+            font_size: 字体大小
+            color: 文本颜色(BGR)
+        """
+        try:
+            from PIL import Image, ImageDraw, ImageFont
+            import os
+            
+            img_pil = Image.fromarray(cv2.cvtColor(img, cv2.COLOR_BGR2RGB))
+            draw = ImageDraw.Draw(img_pil)
+            
+            # 尝试加载中文字体
+            font = None
+            font_paths = [
+                'C:/Windows/Fonts/msyh.ttc',
+                'C:/Windows/Fonts/simhei.ttf',
+                'C:/Windows/Fonts/simsun.ttc',
+            ]
+            for fp in font_paths:
+                if os.path.exists(fp):
+                    font = ImageFont.truetype(fp, font_size)
+                    break
+            if font is None:
+                font = ImageFont.load_default()
+            
+            # PIL颜色是RGB
+            pil_color = (color[2], color[1], color[0])
+            draw.text(position, text, fill=pil_color, font=font)
+            
+            return cv2.cvtColor(np.array(img_pil), cv2.COLOR_RGB2BGR)
+        except Exception:
+            # 如果PIL失败，返回原图
+            return img
+    
     def _visualize_spaces(self, image, spaces):
-        """å¯è§ååè½¦ä½ç¶æ""
+        """可视化停车位状态"""
         vis = image.copy()
         
         for space in spaces:
             x1, y1, x2, y2 = space['bbox']
             
-            # æ ¹æ®ç¶æéæ©é¢è²
+            # 根据状态选择颜色
             if space['occupied']:
-                color = (0, 0, 255)  # çº¢è² - å ç¨
-                status = "å ç¨"
+                color = (0, 0, 255)  # 红色 - 占用
+                status = "OCCUPIED(占用)"
             else:
-                color = (0, 255, 0)  # ç»¿è² - ç©ºé²
-                status = "ç©ºé²"
+                color = (0, 255, 0)  # 绿色 - 空闲
+                status = "EMPTY(空闲)"
             
-            # ç»å¶è¾¹ç
+            # 绘制边界
             cv2.rectangle(vis, (x1, y1), (x2, y2), color, 2)
             
-            # æ¾ç¤ºIDåç¶æ            label = f"ID:{space['id']} {status}"
-            label_size, _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.6, 2)
-            
-            cv2.rectangle(vis, (x1, y1 - label_size[1] - 10), 
-                         (x1 + label_size[0], y1), color, -1)
-            cv2.putText(vis, label, (x1, y1 - 5), 
-                       cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
+            # 显示ID和状态 - 使用PIL绘制中文
+            label = f"ID:{space['id']} {status}"
+            vis = self._draw_chinese_text(vis, label, (x1, y1 - 25), font_size=16, color=(255, 255, 255))
         
-        # æ·»å ç»è®¡ä¿¡æ¯
+        # 添加统计信息
         occupied_count = sum(1 for s in spaces if s['occupied'])
         empty_count = len(spaces) - occupied_count
         
-        stats_text = f"æ»è®¡: {len(spaces)} | å ç¨: {occupied_count} | ç©ºé²: {empty_count}"
-        cv2.putText(vis, stats_text, (10, 30), 
-                   cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
+        stats_text = f"Total: {len(spaces)} | Occupied: {occupied_count} | Empty: {empty_count}"
+        vis = self._draw_chinese_text(vis, stats_text, (10, 5), font_size=20, color=(255, 255, 255))
         
         return vis
     
     def multi_frame_fusion(self, frame_buffer, results_buffer):
         """
-        å¤å¸§èåæé«æ£æµç¨³å®æ        
+        多帧融合提高检测稳定性
+        
         Args:
-            frame_buffer: å¸§ç¼å²åº
-            results_buffer: ç»æç¼å²å        
+            frame_buffer: 帧缓冲区
+            results_buffer: 结果缓冲区
+        
         Returns:
-            fused_result: èååçç»æ
+            fused_result: 融合后的结果
         """
         if len(results_buffer) < 2:
             return results_buffer[-1] if results_buffer else None
         
-        # è·åææ°çåè½¦ä½éç½        latest_spaces = results_buffer[-1]['spaces']
+        # 获取最新的停车位配置
+        latest_spaces = results_buffer[-1]['spaces']
         num_spaces = len(latest_spaces)
         
-        # å¯¹æ¯ä¸ªåè½¦ä½è¿è¡æ¶é´èå
+        # 对每个停车位进行时间融合
         fused_spaces = []
         
         for space_id in range(num_spaces):
@@ -381,11 +471,11 @@ class ParkingSpaceDetector:
                     votes.append(1 if space['occupied'] else 0)
                     confidences.append(space['confidence'])
             
-            # å¤æ°æç¥¨
+            # 多数投票
             avg_vote = np.mean(votes) if votes else 0
             avg_confidence = np.mean(confidences) if confidences else 0
             
-            # èåå³ç­
+            # 融合决策
             occupied = avg_vote > 0.5
             
             space_info = latest_spaces[space_id].copy()
@@ -395,7 +485,8 @@ class ParkingSpaceDetector:
             
             fused_spaces.append(space_info)
         
-        # çæèååçå¯è§å        vis = self._visualize_spaces(frame_buffer[-1], fused_spaces)
+        # 生成融合后的可视化
+        vis = self._visualize_spaces(frame_buffer[-1], fused_spaces)
         
         return {
             'spaces': fused_spaces,
@@ -406,31 +497,32 @@ class ParkingSpaceDetector:
     
     def handle_occlusion(self, image, space, occlusion_type='partial'):
         """
-        å¤çé®æ¡æåµ
+        处理遮挡情况
         
         Args:
-            image: è¾å¥å¾å
-            space: åè½¦ä½ä¿¡æ            occlusion_type: é®æ¡ç±»å ('partial', 'full', 'shadow')
+            image: 输入图像
+            space: 停车位信息
+            occlusion_type: 遮挡类型 ('partial', 'full', 'shadow')
         
         Returns:
-            result: å¤çç»æ
+            result: 处理结果
         """
         x1, y1, x2, y2 = space['bbox']
         roi = image[y1:y2, x1:x2]
         
         if occlusion_type == 'shadow':
-            # é´å½±è¡¥å¿
+            # 阴影补偿
             lab = cv2.cvtColor(roi, cv2.COLOR_BGR2LAB)
             l_channel = lab[:, :, 0]
             
-            # CLAHEå¢å¼º
+            # CLAHE增强
             clahe = cv2.createCLAHE(clipLimit=3.0, tileGridSize=(8, 8))
             lab[:, :, 0] = clahe.apply(l_channel)
             
             roi_enhanced = cv2.cvtColor(lab, cv2.COLOR_LAB2BGR)
             
         elif occlusion_type == 'partial':
-            # é¨åé®æ¡ - ä½¿ç¨å¾åä¿®å¤
+            # 部分遮挡 - 使用图像修复
             gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
             _, mask = cv2.threshold(gray, 50, 255, cv2.THRESH_BINARY_INV)
             mask = cv2.dilate(mask, np.ones((5, 5), np.uint8), iterations=2)
@@ -440,7 +532,7 @@ class ParkingSpaceDetector:
         else:
             roi_enhanced = roi
         
-        # éæ°åæ
+        # 重新分析
         space_copy = space.copy()
         space_copy['bbox'] = (0, 0, roi.shape[1], roi.shape[0])
         
@@ -455,14 +547,14 @@ class ParkingSpaceDetector:
 
 
 class BackgroundSubtractor:
-    """èæ¯åé¤å¨ï¼ç¨äºæ£æµç§»å¨ç©ä½ååè½¦ä½ç¶æ""
+    """背景减除器，用于检测移动物体和停车位状态"""
     
     def __init__(self, method='mog2'):
         """
-        åå§åèæ¯åé¤å¨
+        初始化背景减除器
         
         Args:
-            method: æ¹æ³ ('mog2', 'knn', 'gmg')
+            method: 方法 ('mog2', 'knn', 'gmg')
         """
         if method == 'mog2':
             self.subtractor = cv2.createBackgroundSubtractorMOG2(
@@ -476,10 +568,10 @@ class BackgroundSubtractor:
             self.subtractor = cv2.createBackgroundSubtractorMOG2()
     
     def apply(self, frame):
-        """åºç¨èæ¯åé¤"""
+        """应用背景减除"""
         fg_mask = self.subtractor.apply(frame)
         
-        # å½¢æå­¦æä½å»é¤åªå£°
+        # 形态学操作去除噪声
         kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
         fg_mask = cv2.morphologyEx(fg_mask, cv2.MORPH_OPEN, kernel)
         fg_mask = cv2.morphologyEx(fg_mask, cv2.MORPH_CLOSE, kernel)
@@ -487,13 +579,13 @@ class BackgroundSubtractor:
         return fg_mask
     
     def detect_changes(self, frame, roi_bbox):
-        """æ£æµROIåºååçåå"""
+        """检测ROI区域内的变化"""
         fg_mask = self.apply(frame)
         
         x1, y1, x2, y2 = roi_bbox
         roi_mask = fg_mask[y1:y2, x1:x2]
         
-        # è®¡ç®ååæ¯ä¾
+        # 计算变化比例
         change_ratio = np.sum(roi_mask > 0) / (roi_mask.shape[0] * roi_mask.shape[1])
         
         return change_ratio, roi_mask

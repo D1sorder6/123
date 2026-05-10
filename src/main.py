@@ -1,10 +1,15 @@
 # -*- coding: utf-8 -*-
 """
-åè½¦åºå¾åå¤çç³»ç»- ä¸»ç¨åºæ°å­å¾åå¤çè¯¾ç¨é¡¹ç®
+停车场图像处理系统 - 主程序
+数字图像处理课程项目
 
-åè½ï¼1. åè½¦ä½åºååæä¸å ç¨å¤æ­
-2. åéè½¦çåºåæåä¸è¯å«
-3. é¢åå¢å¼ºä¸æ»¤æ³4. å¤å¸§èåä¸å¤æåºæ¯å¤ç5. äº¤äºå¼çé"""
+功能：
+1. 停车位区域分析与占用判断
+2. 候选车牌区域提取与识别
+3. 频域增强与滤波
+4. 多帧融合与复杂场景处理
+5. 交互式界面
+"""
 
 import cv2
 import numpy as np
@@ -13,7 +18,8 @@ from pathlib import Path
 import argparse
 import sys
 
-# å¯¼å¥èªå®ä¹æ¨¡åfrom preprocessing import ImagePreprocessor
+# 导入自定义模块
+from preprocessing import ImagePreprocessor
 from parking_space_detector import ParkingSpaceDetector
 from license_plate_recognizer import LicensePlateRecognizer
 from frequency_domain import FrequencyDomainProcessor
@@ -21,36 +27,36 @@ from utils import ImageUtils, PerformanceEvaluator
 
 
 def parse_arguments():
-    """è§£æå½ä»¤è¡åæ""
-    parser = argparse.ArgumentParser(description='åè½¦åºå¾åå¤çç³»ç»)
-    parser.add_argument('--image', '-i', type=str, help='è¾å¥å¾åè·¯å¾')
-    parser.add_argument('--video', '-v', type=str, help='è¾å¥è§é¢è·¯å¾')
+    """解析命令行参数"""
+    parser = argparse.ArgumentParser(description='停车场图像处理系统')
+    parser.add_argument('--image', '-i', type=str, help='输入图像路径')
+    parser.add_argument('--video', '-v', type=str, help='输入视频路径')
     parser.add_argument('--mode', '-m', type=str, default='all',
                        choices=['parking', 'plate', 'frequency', 'all'],
-                       help='å¤çæ¨¡å¼: parking-åè½¦ä½æ£æµ plate-è½¦çè¯å«, frequency-é¢åå¤ç, all-å¨é¨')
+                       help='处理模式: parking-停车位检测, plate-车牌识别, frequency-频域处理, all-全部')
     parser.add_argument('--output', '-o', type=str, default='../output',
-                       help='è¾åºç®å½')
+                       help='输出目录')
     parser.add_argument('--gui', '-g', action='store_true',
-                       help='å¯å¨å¾å½¢çé¢')
+                       help='启动图形界面')
     parser.add_argument('--day-night', '-d', action='store_true',
-                       help='è¿è¡ç½å¤©/å¤é´å¾åå¯¹æ¯åæ')
+                       help='进行白天/夜间图像对比分析')
     parser.add_argument('--multi-frame', '-mf', action='store_true',
-                       help='å¯ç¨å¤å¸§èå')
+                       help='启用多帧融合')
     parser.add_argument('--auto-params', '-ap', action='store_true',
-                       help='å¯ç¨èªå¨åæ°è°è')
+                       help='启用自动参数调节')
     
     return parser.parse_args()
 
 
 class ParkingLotSystem:
-    """åè½¦åºå¾åå¤çç³»ç»ä¸»ç±""
+    """停车场图像处理系统主类"""
     
     def __init__(self, output_dir='../output'):
-        """åå§åç³»ç»""
+        """初始化系统"""
         self.output_dir = Path(output_dir)
         self.output_dir.mkdir(exist_ok=True)
         
-        # åå§ååæ¨¡å
+        # 初始化各模块
         self.preprocessor = ImagePreprocessor()
         self.parking_detector = ParkingSpaceDetector()
         self.plate_recognizer = LicensePlateRecognizer()
@@ -58,28 +64,28 @@ class ParkingLotSystem:
         self.utils = ImageUtils()
         self.evaluator = PerformanceEvaluator()
         
-        print("âåè½¦åºå¾åå¤çç³»ç»åå§åå®æ")
+        print("停车场图像处理系统初始化完成")
     
     def process_image(self, image_path, mode='all', **kwargs):
         """
-        å¤çåå¼ å¾å
+        处理单张图像
         
         Args:
-            image_path: å¾åè·¯å¾
-            mode: å¤çæ¨¡å¼
-            **kwargs: é¢å¤åæ°
+            image_path: 图像路径
+            mode: 处理模式
+            **kwargs: 额外参数
         
         Returns:
-            results: å¤çç»æå­å¸
+            results: 处理结果字典
         """
         print(f"\n{'='*60}")
-        print(f"æ­£å¨å¤çå¾å: {image_path}")
+        print(f"正在处理图像: {image_path}")
         print(f"{'='*60}")
         
-        # è¯»åå¾å
+        # 读取图像
         image = cv2.imread(image_path)
         if image is None:
-            print(f"éè¯¯: æ æ³è¯»åå¾å {image_path}")
+            print(f"错误: 无法读取图像 {image_path}")
             return None
         
         results = {
@@ -87,61 +93,63 @@ class ParkingLotSystem:
             'image_path': image_path
         }
         
-        # 1. é¢å¤ç        print("\n[1/5] å¾åé¢å¤ç..")
+        # 1. 预处理
+        print("\n[1/5] 图像预处理...")
         preprocessed = self.preprocessor.preprocess(image, **kwargs)
         results['preprocessed'] = preprocessed
         
-        # 2. åè½¦ä½æ£æµ        if mode in ['parking', 'all']:
-            print("\n[2/5] åè½¦ä½æ£æµ..")
+        # 2. 停车位检测
+        if mode in ['parking', 'all']:
+            print("\n[2/5] 停车位检测...")
             parking_result = self.parking_detector.detect(
                 image, preprocessed, **kwargs
             )
             results['parking'] = parking_result
         
-        # 3. è½¦çè¯å«
+        # 3. 车牌识别
         if mode in ['plate', 'all']:
-            print("\n[3/5] è½¦çè¯å«...")
+            print("\n[3/5] 车牌识别...")
             plate_result = self.plate_recognizer.recognize(
                 image, preprocessed, **kwargs
             )
             results['plate'] = plate_result
         
-        # 4. é¢åå¤ç
+        # 4. 频域处理
         if mode in ['frequency', 'all']:
-            print("\n[4/5] é¢åå¢å¼ºä¸æ»¤æ³..")
+            print("\n[4/5] 频域增强与滤波...")
             freq_result = self.freq_processor.process(
                 preprocessed, **kwargs
             )
             results['frequency'] = freq_result
         
-        # 5. ç»æå¯è§åä¸ä¿å­
-        print("\n[5/5] ç»æå¯è§å..")
+        # 5. 结果可视化与保存
+        print("\n[5/5] 结果可视化...")
         self.visualize_results(results)
         
         return results
     
     def process_video(self, video_path, mode='all', multi_frame=False, **kwargs):
         """
-        å¤çè§é¢
+        处理视频
         
         Args:
-            video_path: è§é¢è·¯å¾
-            mode: å¤çæ¨¡å¼
-            multi_frame: æ¯å¦å¯ç¨å¤å¸§èå
-            **kwargs: é¢å¤åæ°
+            video_path: 视频路径
+            mode: 处理模式
+            multi_frame: 是否启用多帧融合
+            **kwargs: 额外参数
         """
         print(f"\n{'='*60}")
-        print(f"æ­£å¨å¤çè§é¢: {video_path}")
+        print(f"正在处理视频: {video_path}")
         print(f"{'='*60}")
         
         cap = cv2.VideoCapture(video_path)
         if not cap.isOpened():
-            print(f"éè¯¯: æ æ³æå¼è§é¢ {video_path}")
+            print(f"错误: 无法打开视频 {video_path}")
             return
         
         fps = cap.get(cv2.CAP_PROP_FPS)
         frame_count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-        print(f"è§é¢ä¿¡æ¯: {frame_count}å¸ {fps:.2f} FPS")
+        print(f"视频信息: {frame_count}帧 {fps:.2f} FPS")
         
         frame_buffer = []
         results_buffer = []
@@ -153,19 +161,19 @@ class ParkingLotSystem:
                 break
             
             frame_idx += 1
-            if frame_idx % 5 != 0:  # æ¯å¸§å¤çä¸æ¬¡ï¼æé«æç
+            if frame_idx % 5 != 0:  # 每5帧处理一次，提高效率
                 continue
             
-            print(f"å¤çå¸{frame_idx}/{frame_count}...", end='\r')
+            print(f"处理帧 {frame_idx}/{frame_count}...", end='\r')
             
-            # åå¸§å¤ç
+            # 单帧处理
             result = self.process_frame(frame, mode, **kwargs)
             
             if multi_frame:
                 frame_buffer.append(frame)
                 results_buffer.append(result)
                 
-                # å¤å¸§èåï¼ä½¿ç¨æè¿å¸§ï¼
+                # 多帧融合（使用最近5帧）
                 if len(frame_buffer) >= 5:
                     fused_result = self.parking_detector.multi_frame_fusion(
                         frame_buffer, results_buffer
@@ -175,10 +183,10 @@ class ParkingLotSystem:
                     results_buffer.pop(0)
         
         cap.release()
-        print(f"\nâè§é¢å¤çå®æï¼å±å¤ç {frame_idx} å¸)
+        print(f"\n视频处理完成，共处理 {frame_idx} 帧")
     
     def process_frame(self, frame, mode='all', **kwargs):
-        """å¤çåå¸§"""
+        """处理单帧"""
         preprocessed = self.preprocessor.preprocess(frame, **kwargs)
         result = {'preprocessed': preprocessed}
         
@@ -196,107 +204,111 @@ class ParkingLotSystem:
     
     def compare_day_night(self, day_image_path, night_image_path):
         """
-        ç½å¤©/å¤é´å¾åææå¯¹æ¯åæ
+        白天/夜间图像效果对比分析
         
         Args:
-            day_image_path: ç½å¤©å¾åè·¯å¾
-            night_image_path: å¤é´å¾åè·¯å¾
+            day_image_path: 白天图像路径
+            night_image_path: 夜间图像路径
         """
         print("\n" + "="*60)
-        print("ç½å¤©/å¤é´å¾åææå¯¹æ¯åæ")
+        print("白天/夜间图像效果对比分析")
         print("="*60)
         
-        # è¯»åå¾å
+        # 读取图像
         day_img = cv2.imread(day_image_path)
         night_img = cv2.imread(night_image_path)
         
         if day_img is None or night_img is None:
-            print("éè¯¯: æ æ³è¯»åå¾å")
+            print("错误: 无法读取图像")
             return
         
-        # è°æ´å¤§å°ä¸è        h, w = day_img.shape[:2]
+        # 调整大小一致
+        h, w = day_img.shape[:2]
         night_img = cv2.resize(night_img, (w, h))
         
         fig, axes = plt.subplots(3, 3, figsize=(15, 12))
         
-        # åå§å¾å
+        # 原始图像
         axes[0, 0].imshow(cv2.cvtColor(day_img, cv2.COLOR_BGR2RGB))
-        axes[0, 0].set_title('ç½å¤© - åå§å¾å')
+        axes[0, 0].set_title('白天 - 原始图像')
         axes[0, 0].axis('off')
         
         axes[0, 1].imshow(cv2.cvtColor(night_img, cv2.COLOR_BGR2RGB))
-        axes[0, 1].set_title('å¤é´ - åå§å¾å')
+        axes[0, 1].set_title('夜间 - 原始图像')
         axes[0, 1].axis('off')
         
-        # äº®åº¦åæ
+        # 亮度分析
         day_gray = cv2.cvtColor(day_img, cv2.COLOR_BGR2GRAY)
         night_gray = cv2.cvtColor(night_img, cv2.COLOR_BGR2GRAY)
         
         day_brightness = np.mean(day_gray)
         night_brightness = np.mean(night_gray)
         
-        axes[0, 2].bar(['ç½å¤©', 'å¤é´'], [day_brightness, night_brightness], 
+        axes[0, 2].bar(['白天', '夜间'], [day_brightness, night_brightness], 
                       color=['gold', 'navy'], alpha=0.7)
-        axes[0, 2].set_title('å¹³åäº®åº¦å¯¹æ¯')
-        axes[0, 2].set_ylabel('äº®åº¦å)
+        axes[0, 2].set_title('平均亮度对比')
+        axes[0, 2].set_ylabel('亮度值')
         
-        # ç´æ¹å¾å¯¹æ¯        axes[1, 0].hist(day_gray.ravel(), 256, [0, 256], color='gold', alpha=0.7)
-        axes[1, 0].set_title('ç½å¤© - äº®åº¦ç´æ¹å)
-        axes[1, 0].set_xlabel('åç´ å)
-        axes[1, 0].set_ylabel('é¢æ°')
+        # 直方图对比
+        axes[1, 0].hist(day_gray.ravel(), 256, [0, 256], color='gold', alpha=0.7)
+        axes[1, 0].set_title('白天 - 亮度直方图')
+        axes[1, 0].set_xlabel('像素值')
+        axes[1, 0].set_ylabel('频数')
         
         axes[1, 1].hist(night_gray.ravel(), 256, [0, 256], color='navy', alpha=0.7)
-        axes[1, 1].set_title('å¤é´ - äº®åº¦ç´æ¹å)
-        axes[1, 1].set_xlabel('åç´ å)
-        axes[1, 1].set_ylabel('é¢æ°')
+        axes[1, 1].set_title('夜间 - 亮度直方图')
+        axes[1, 1].set_xlabel('像素值')
+        axes[1, 1].set_ylabel('频数')
         
-        # å¢å¼ºåå¯¹æ¯        day_enhanced = self.preprocessor.enhance_low_light(day_img)
+        # 增强后对比
+        day_enhanced = self.preprocessor.enhance_low_light(day_img)
         night_enhanced = self.preprocessor.enhance_low_light(night_img)
         
         axes[1, 2].imshow(cv2.cvtColor(night_enhanced, cv2.COLOR_BGR2RGB))
-        axes[1, 2].set_title('å¤é´ - å¢å¼ºå)
+        axes[1, 2].set_title('夜间 - 增强后')
         axes[1, 2].axis('off')
         
-        # è¾¹ç¼æ£æµå¯¹æ¯        day_edges = cv2.Canny(day_gray, 50, 150)
+        # 边缘检测对比
+        day_edges = cv2.Canny(day_gray, 50, 150)
         night_edges = cv2.Canny(self.preprocessor.enhance_low_light(night_img)[:,:,0], 50, 150)
         
         axes[2, 0].imshow(day_edges, cmap='gray')
-        axes[2, 0].set_title('ç½å¤© - è¾¹ç¼æ£æµ)
+        axes[2, 0].set_title('白天 - 边缘检测')
         axes[2, 0].axis('off')
         
         axes[2, 1].imshow(night_edges, cmap='gray')
-        axes[2, 1].set_title('å¤é´ - è¾¹ç¼æ£æµå¢å¼ºå')
+        axes[2, 1].set_title('夜间 - 边缘检测(增强后)')
         axes[2, 1].axis('off')
         
-        # è¾¹ç¼æ°éç»è®¡
+        # 边缘数量统计
         day_edge_count = np.sum(day_edges > 0)
         night_edge_count = np.sum(night_edges > 0)
         
-        axes[2, 2].bar(['ç½å¤©è¾¹ç¼', 'å¤é´è¾¹ç¼(å¢å¼ºå'], 
+        axes[2, 2].bar(['白天边缘', '夜间边缘(增强后)'], 
                       [day_edge_count, night_edge_count],
                       color=['gold', 'navy'], alpha=0.7)
-        axes[2, 2].set_title('è¾¹ç¼åç´ æ°éå¯¹æ¯')
-        axes[2, 2].set_ylabel('è¾¹ç¼åç´ æ)
+        axes[2, 2].set_title('边缘像素数量对比')
+        axes[2, 2].set_ylabel('边缘像素数')
         
         plt.tight_layout()
         output_path = self.output_dir / 'day_night_comparison.png'
         plt.savefig(output_path, dpi=150, bbox_inches='tight')
-        print(f"\nâå¯¹æ¯åæç»æå·²ä¿å­ {output_path}")
+        print(f"\n对比分析结果已保存: {output_path}")
         plt.show()
         
-        # è¾åºç»è®¡ä¿¡æ¯
-        print("\nç»è®¡ä¿¡æ¯:")
-        print(f"  ç½å¤©å¹³åäº®åº¦: {day_brightness:.2f}")
-        print(f"  å¤é´å¹³åäº®åº¦: {night_brightness:.2f}")
-        print(f"  äº®åº¦å·®å¼: {abs(day_brightness - night_brightness):.2f}")
-        print(f"  ç½å¤©è¾¹ç¼åç´ : {day_edge_count}")
-        print(f"  å¤é´è¾¹ç¼åç´ (å¢å¼ºå: {night_edge_count}")
+        # 输出统计信息
+        print("\n统计信息:")
+        print(f"  白天平均亮度: {day_brightness:.2f}")
+        print(f"  夜间平均亮度: {night_brightness:.2f}")
+        print(f"  亮度差异: {abs(day_brightness - night_brightness):.2f}")
+        print(f"  白天边缘像素: {day_edge_count}")
+        print(f"  夜间边缘像素(增强后): {night_edge_count}")
     
     def visualize_results(self, results):
-        """å¯è§åå¤çç»æ""
+        """可视化处理结果"""
         fig_count = 1
         
-        # åå»ºå­å¾
+        # 创建子图
         if 'parking' in results and 'plate' in results:
             fig, axes = plt.subplots(2, 3, figsize=(18, 12))
         elif 'parking' in results or 'plate' in results:
@@ -308,90 +320,93 @@ class ParkingLotSystem:
         axes = axes.flatten() if isinstance(axes, np.ndarray) else [axes]
         ax_idx = 0
         
-        # æ¾ç¤ºåå§å¾å
+        # 显示原始图像
         if ax_idx < len(axes):
             axes[ax_idx].imshow(cv2.cvtColor(results['original'], cv2.COLOR_BGR2RGB))
-            axes[ax_idx].set_title('åå§å¾å')
+            axes[ax_idx].set_title('原始图像')
             axes[ax_idx].axis('off')
             ax_idx += 1
         
-        # æ¾ç¤ºé¢å¤çç»æ        if ax_idx < len(axes):
+        # 显示预处理结果
+        if ax_idx < len(axes):
             if len(results['preprocessed'].shape) == 3:
                 axes[ax_idx].imshow(cv2.cvtColor(results['preprocessed'], cv2.COLOR_BGR2RGB))
             else:
                 axes[ax_idx].imshow(results['preprocessed'], cmap='gray')
-            axes[ax_idx].set_title('é¢å¤çå')
+            axes[ax_idx].set_title('预处理后')
             axes[ax_idx].axis('off')
             ax_idx += 1
         
-        # æ¾ç¤ºåè½¦ä½æ£æµç»æ        if 'parking' in results and ax_idx < len(axes):
+        # 显示停车位检测结果
+        if 'parking' in results and ax_idx < len(axes):
             axes[ax_idx].imshow(cv2.cvtColor(results['parking']['visualization'], cv2.COLOR_BGR2RGB))
             occupied = results['parking']['occupied_count']
             empty = results['parking']['empty_count']
-            axes[ax_idx].set_title(f'åè½¦ä½æ£æµ(å ç¨:{occupied} ç©ºé²:{empty})')
+            axes[ax_idx].set_title(f'停车位检测(占用:{occupied} 空闲:{empty})')
             axes[ax_idx].axis('off')
             ax_idx += 1
         
-        # æ¾ç¤ºè½¦çè¯å«ç»æ
+        # 显示车牌识别结果
         if 'plate' in results and ax_idx < len(axes):
             axes[ax_idx].imshow(cv2.cvtColor(results['plate']['visualization'], cv2.COLOR_BGR2RGB))
-            plate_text = results['plate'].get('plate_text', 'æªè¯å)
-            axes[ax_idx].set_title(f'è½¦çè¯å«: {plate_text}')
+            plate_text = results['plate'].get('plate_text', '未识别')
+            axes[ax_idx].set_title(f'车牌识别: {plate_text}')
             axes[ax_idx].axis('off')
             ax_idx += 1
         
-        # æ¾ç¤ºé¢åå¤çç»æ
+        # 显示频域处理结果
         if 'frequency' in results and ax_idx < len(axes):
             freq_vis = results['frequency']['visualization']
             axes[ax_idx].imshow(cv2.cvtColor(freq_vis, cv2.COLOR_BGR2RGB))
-            axes[ax_idx].set_title('é¢åå¢å¼ºç»æ')
+            axes[ax_idx].set_title('频域增强结果')
             axes[ax_idx].axis('off')
             ax_idx += 1
         
         plt.tight_layout()
         
-        # ä¿å­ç»æ
+        # 保存结果
         input_name = Path(results['image_path']).stem
         output_path = self.output_dir / f'result_{input_name}.png'
         plt.savefig(output_path, dpi=150, bbox_inches='tight')
-        print(f"âç»æå·²ä¿å­ {output_path}")
+        print(f"结果已保存: {output_path}")
         
         plt.show()
 
 
 def main():
-    """ä¸»å½æ""
+    """主函数"""
     args = parse_arguments()
     
-    # å¯å¨GUIæ¨¡å¼
+    # 启动GUI模式
     if args.gui:
-        print("å¯å¨å¾å½¢çé¢...")
+        print("启动图形界面...")
         try:
             from gui import ParkingLotGUI
             app = ParkingLotGUI()
             app.run()
         except ImportError as e:
-            print(f"æ æ³å¯å¨GUI: {e}")
-            print("è¯·ç¡®ä¿å·²å®è£tkinter")
+            print(f"无法启动GUI: {e}")
+            print("请确保已安装tkinter")
         return
     
-    # åå§åç³»ç»    system = ParkingLotSystem(output_dir=args.output)
+    # 初始化系统
+    system = ParkingLotSystem(output_dir=args.output)
     
-    # ç½å¤©/å¤é´å¯¹æ¯æ¨¡å¼
+    # 白天/夜间对比模式
     if args.day_night:
-        day_path = input("è¯·è¾å¥ç½å¤©å¾åè·¯å¾ ").strip()
-        night_path = input("è¯·è¾å¥å¤é´å¾åè·¯å¾ ").strip()
+        day_path = input("请输入白天图像路径: ").strip()
+        night_path = input("请输入夜间图像路径: ").strip()
         system.compare_day_night(day_path, night_path)
         return
     
-    # å¤çå¾å
+    # 处理图像
     if args.image:
         kwargs = {
             'auto_params': args.auto_params
         }
         system.process_image(args.image, mode=args.mode, **kwargs)
     
-    # å¤çè§é¢
+    # 处理视频
     elif args.video:
         kwargs = {
             'auto_params': args.auto_params
@@ -403,8 +418,8 @@ def main():
             **kwargs
         )
     else:
-        print("è¯·æä¾è¾å¥å¾åæè§é¢è·¯å¾ï¼æä½¿ç¨ --gui å¯å¨å¾å½¢çé¢")
-        print("ç¤ºä¾:")
+        print("请提供输入图像或视频路径，或使用 --gui 启动图形界面")
+        print("示例:")
         print("  python main.py -i parking.jpg")
         print("  python main.py -v parking.mp4 -m parking")
         print("  python main.py --gui")

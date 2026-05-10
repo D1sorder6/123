@@ -1,18 +1,22 @@
 # -*- coding: utf-8 -*-
 """
-åè½¦åºå¾åå¤çç³»ç»æ°å­å¾åå¤çè¯¾ç¨é¡¹ç®
+停车场图像处理系统
+数字图像处理课程项目
 
-æ¨¡å:
-- preprocessing: å¾åé¢å¤ç- parking_space_detector: åè½¦ä½æ£æµ- license_plate_recognizer: è½¦çè¯å«
-- frequency_domain: é¢åå¤ç
-- utils: å·¥å·å½æ°
-- gui: å¾å½¢çé¢
+模块:
+- preprocessing: 图像预处理
+- parking_space_detector: 停车位检测
+- license_plate_recognizer: 车牌识别
+- frequency_domain: 频域处理
+- utils: 工具函数
+- gui: 图形界面
 """
 
 __version__ = '1.0.0'
-__author__ = 'æ°å­å¾åå¤çè¯¾ç¨ç»
+__author__ = '数字图像处理课程组'
 
-# å¯¼åºä¸»è¦ç±from .preprocessing import ImagePreprocessor, EdgeDetector
+# 导出主要类
+from .preprocessing import ImagePreprocessor, EdgeDetector
 from .parking_space_detector import ParkingSpaceDetector
 from .license_plate_recognizer import LicensePlateRecognizer
 from .frequency_domain import FrequencyDomainProcessor
